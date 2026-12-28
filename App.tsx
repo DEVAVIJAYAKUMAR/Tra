@@ -74,7 +74,7 @@ export default function App() {
   return (
     <div className={full ? 'app full' : 'app'}>
       <header>
-        {!full && <strong>Index Replay</strong>}
+        {!full && <strong className="logo"><i>▶</i> Index Replay</strong>}
         {!full && <label className="btn">Upload CSV<input type="file" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel" hidden onChange={e => { upload(e.target.files?.[0]); e.target.value = '' }} /></label>}
         <select aria-label="Timeframe" value={ws.tf} onChange={e => set({ tf: e.target.value as TF })}>
           {Object.keys(TFS).map(t => <option key={t}>{t}</option>)}
@@ -89,17 +89,23 @@ export default function App() {
       </header>
       {msg && !full && <p role="status">{msg}</p>}
       {base.length ? <Chart data={shown} type={ws.type} theme={ws.theme} /> : <div className="chart empty">Chart paaka oru CSV upload pannunga.</div>}
-      <nav>
-        <button onClick={() => go(0)}>First</button>
-        <button onClick={prev}>Previous</button>
-        <button className="primary" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
-        <button onClick={next}>Next</button>
-        <button onClick={() => { setPlaying(false); prev() }}>Reverse 1</button>
-        <button onClick={() => go(base.length - 1)}>Latest</button>
-        <select aria-label="Speed" value={ws.speed} onChange={e => set({ speed: +e.target.value })}>
-          {[1, 2, 5, 10].map(s => <option key={s} value={s}>{s}x</option>)}
-        </select>
-      </nav>
+      <div className="replay">
+        <nav>
+          <button onClick={() => { setPlaying(false); go(0) }}>↻ Reset</button>
+          <button aria-label="Previous candle" onClick={() => { setPlaying(false); prev() }}>⏮</button>
+          <button className="play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying(!playing)}>{playing ? '❚❚' : '▶'}</button>
+          <button aria-label="Next candle" onClick={next}>⏭</button>
+          <button onClick={() => go(base.length - 1)}>Latest</button>
+          <select aria-label="Speed" value={ws.speed} onChange={e => set({ speed: +e.target.value })}>
+            {[1, 2, 5, 10].map(n => <option key={n} value={n}>{n}x</option>)}
+          </select>
+        </nav>
+        {base.length > 0 && <div className="scrub">
+          <span>{fmtTime(base[0].t).slice(5)}</span>
+          <input type="range" aria-label="Replay position" min={0} max={base.length - 1} value={i} onChange={e => { setPlaying(false); go(+e.target.value) }} />
+          <span>{fmtTime(base[i].t).slice(5)}</span>
+        </div>}
+      </div>
       {!full && base.length > 0 && <Panels ws={ws} set={set} now={base[i].t} index={base[i].c} />}
     </div>
   )
