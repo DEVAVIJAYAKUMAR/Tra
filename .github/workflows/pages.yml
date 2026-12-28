@@ -1,0 +1,24 @@
+name: Website
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          mkdir -p src
+          mv App.tsx Chart.tsx Panels.tsx main.tsx data.ts trade.ts store.ts style.css src/
+          npm install
+          npx vite build --base=/Tra/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v4
