@@ -8,10 +8,12 @@ import { load, save } from './store'
 export type Workspace = {
   theme: 'light' | 'dark'; tf: TF; type: ChartType; now: number; speed: number
   from: string; to: string; sim: Sim; positions: Position[]; exits: Exit[]
+  startingBalance: number
 }
 const initial: Workspace = {
   theme: 'light', tf: '1m', type: 'Candles', now: 0, speed: 2, from: '', to: '',
-  sim: { side: 'CE', strike: 80000, base: 200, sens: 0.5, lots: 1, lot: 20, anchor: 0 }, positions: [], exits: [],
+  sim: { side: 'CE', strike: 80000, base: 200, sens: 0.5, lots: 1, lot: 20, anchor: 0 },
+  positions: [], exits: [], startingBalance: 100000,
 }
 
 export default function App() {
@@ -25,7 +27,7 @@ export default function App() {
 
   useEffect(() => {
     Promise.all([load<Candle[]>('data'), load<Workspace>('ws')])
-      .then(([d, w]) => { if (d) setData(d); if (w) setWs(w); setReady(true) })
+      .then(([d, w]) => { if (d) setData(d); if (w) setWs({ ...initial, ...w, startingBalance: w?.startingBalance ?? initial.startingBalance }); setReady(true) })
       .catch(() => setMsg('Saved workspace read panna mudiyala. Autosave off.'))
   }, [])
   useEffect(() => { if (ready) save('ws', ws).catch(() => setMsg('Save fail aachu.')) }, [ws, ready])
