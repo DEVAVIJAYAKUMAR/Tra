@@ -4,11 +4,14 @@ import { fmtTime } from './data'
 import { book, Pricing, premium, Side } from './trade'
 
 export type Sim = Pricing & { side: Side; strike: number; lots: number; lot: number }
-const money = (n: number) => n.toFixed(2)
+const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export default function Panels({ ws, set, now, index }: { ws: Workspace; set: (p: Partial<Workspace>) => void; now: number; index: number }) {
   const s = ws.sim
   const [qty, setQty] = useState<Record<number, number>>({})
+  const [editingBalance, setEditingBalance] = useState(false)
+  const [balanceDraft, setBalanceDraft] = useState(String(ws.startingBalance))
+  const [notice, setNotice] = useState('')
   const rows = book(ws.positions, ws.exits, now, index)
   const future = ws.positions.some(p => p.t > now) || ws.exits.some(e => e.t > now)
   const cur = premium(s, index)
@@ -17,8 +20,24 @@ export default function Panels({ ws, set, now, index }: { ws: Workspace; set: (p
     <label>{label}<input type="number" min="0" value={s[key]}
       onChange={e => edit({ [key]: +e.target.value, ...(key === 'base' || key === 'strike' ? { anchor: index } : {}) })} /></label>
   )
+
+  // Cash ledger is replay-time aware: debit the full buy cost, then credit each exit value.
+  const visiblePositions = ws.positions.filter(p => p.t <= now)
+  const visibleExits = ws.exits.filter(e => e.t <= now)
+  const buyCost = visiblePositions.reduce((sum, p) => sum + p.base * p.lot * p.lots, 0)
+  const exitCredit = visibleExits.reduce((sum, e) => {
+    const p = visiblePositions.find(x => x.id === e.pos)
+    return sum + (p ? e.premium * p.lot * e.lots : 0)
+  }, 0)
+  const available = ws.startingBalance - buyCost + exitCredit
+  const openValue = rows.reduce((sum, r) => sum + r.cur * r.left * r.lot, 0)
+  const equity = available + openValue
+  const buyAmount = cur * s.lot * s.lots
+
   const buy = () => {
-    if (future || !Number.isInteger(s.lots) || s.lots < 1 || s.lot < 1) return
+    setNotice('')
+    if (future || !Number.isInteger(s.lots) || s.lots < 1 || s.lot < 1 || cur <= 0) return
+    if (buyAmount > available) { setNotice('Insufficient available balance for this BUY.'); return }
     set({ positions: [...ws.positions, { id: Date.now(), side: s.side, strike: s.strike, lot: s.lot, lots: s.lots, t: now, base: cur, sens: s.sens, anchor: index }] })
   }
   const exit = (list: { id: number; left: number; cur: number }[], lots?: number) => {
@@ -32,14 +51,29 @@ export default function Panels({ ws, set, now, index }: { ws: Workspace; set: (p
 
   return (
     <section>
+      <div className="balance-panel">
+        <div><small>AVAILABLE BALANCE</small><h2>₹{money(available)}</h2></div>
+        <div><small>OPEN POSITION VALUE</small><h2>₹{money(openValue)}</h2></div>
+        <div><small>CURRENT EQUITY</small><h2>₹{money(equity)}</h2></div>
+        <div><small>TOTAL P&amp;L</small><h2 className={total >= 0 ? 'up' : 'down'}>₹{money(total)}</h2></div>
+        <div className="balance-edit">
+          {editingBalance ? <>
+            <label>Starting balance ₹<input type="number" min="0" value={balanceDraft} onChange={e => setBalanceDraft(e.target.value)} /></label>
+            <button onClick={() => { const n = Number(balanceDraft); if (Number.isFinite(n) && n >= 0) { set({ startingBalance: n }); setEditingBalance(false) } }}>Save balance</button>
+            <button onClick={() => setEditingBalance(false)}>Cancel</button>
+          </> : <button onClick={() => { setBalanceDraft(String(ws.startingBalance)); setEditingBalance(true) }}>✎ Edit starting balance</button>}
+        </div>
+      </div>
       <div className="row">
         <label>Type<select value={s.side} onChange={e => edit({ side: e.target.value as Side, anchor: index })}><option>CE</option><option>PE</option></select></label>
         {field('Strike', 'strike')}{field('Base premium', 'base')}{field('Sensitivity', 'sens')}{field('Lots', 'lots')}{field('Lot size', 'lot')}
         <output>Premium {money(cur)} ({money(cur - s.base)}, {money(s.base ? (cur / s.base - 1) * 100 : 0)}%)</output>
+        <output>BUY cost ₹{money(buyAmount)}</output>
         <button className="primary" disabled={future} onClick={buy}>Buy</button>
       </div>
+      {notice && <p role="alert">{notice}</p>}
       {future && <p>Indha time-ku apparam trades irukku. Trade panna Latest pakkam poonga, illa reset pannunga.</p>}
-      <h2>Open positions <small>Total P&L {money(total)}</small></h2>
+      <h2>Open positions <small>Total P&amp;L {money(total)}</small></h2>
       <div className="scroll"><table>
         <thead><tr>{['Option', 'Entry', 'Current', 'Change', 'Left / bought', 'Unrealized', 'Realized', 'Exit lots', ''].map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
         <tbody>{open.map(r => (
